@@ -25,7 +25,7 @@ try:
 except ImportError:
     STEALTH_AVAILABLE = False
 
-__version__ = "3.21.0"
+__version__ = "3.21.1"
 VERSION_URL = "https://raw.githubusercontent.com/vipywk-lab/DH-checker/main/bx_checker.py"
 GITHUB_URL  = "https://github.com/vipywk-lab/DH-checker"
 
@@ -54,6 +54,7 @@ NAS_PATH = (
 
 # 실행 시 콘솔에 표시되는 이번 버전 변경사항 (유저용 — 기술 용어 지양, 짧게)
 LATEST_CHANGELOG = (
+    "  - 구버전으로 실행하면 업데이트 안내 팝업이 뜨고, [예]를 누르면 NAS 폴더가 열림\n"
     "  - 매크로를 다시 돌려도 내용이 그대로이고 최근 3일 안에 확인된 건은 다시 조회하지 않음\n"
     "    (출발 3일 이내 건은 항상 다시 조회)\n"
     "  - 에어부산 확장 v1.2.0: 탭을 뒤로 보내도 느려지지 않고, 보안확인으로 끊긴 건을 재조회\n"
@@ -76,6 +77,7 @@ def _is_reliable_result(flt_found, route_found):
 
 # ==========================================
 # 체인지로그
+# v3.21.1 (2026-12-12) — 구버전 실행 시 업데이트 안내 팝업 추가 (콘솔 안내는 팝업 실패 시 대체용)
 # v3.21.0 (2026-11-04) — 재조회 줄이기 + 확장 v1.2.0
 #   - 매크로가 [검증대상] 시트를 지우고 다시 만들기 때문에 시트의 이전 결과만으로는
 #     재실행 시 전부 다시 조회했음 → 이 PC에 조회 기록(해시만 저장, 이름·PNR 원문 없음)을 남겨
@@ -357,6 +359,45 @@ def _ver_tuple(v):
         return (0,)
 
 
+def _open_update_location():
+    """NAS 폴더 열기. 경로가 없거나(.env 미설정 등) 열 수 없으면 GitHub 페이지를 염"""
+    try:
+        if NAS_PATH.startswith("\\\\") and os.path.isdir(NAS_PATH):
+            os.startfile(NAS_PATH)
+            return
+    except Exception:
+        pass
+    try:
+        webbrowser.open(GITHUB_URL)
+    except Exception:
+        pass
+
+
+def _show_update_popup(latest):
+    """구버전 실행 차단 안내 팝업. 표시에 성공하면 True, 실패하면 False(콘솔 안내로 대체)"""
+    try:
+        popup_root = tk.Tk()
+        popup_root.withdraw()
+        popup_root.attributes("-topmost", True)   # 콘솔·다른 창 뒤에 숨지 않도록
+        open_folder = messagebox.askyesno(
+            "업데이트 필요",
+            f"구버전이라 실행할 수 없습니다.\n"
+            f"현재 v{__version__} → 최신 v{latest}\n\n"
+            f"최신 파일로 교체한 뒤 다시 실행해주세요.\n"
+            f"  · NAS: {NAS_PATH}\n"
+            f"  · GitHub: {GITHUB_URL}\n\n"
+            f"[예]를 누르면 NAS 폴더를 엽니다.",
+            icon="warning",
+            parent=popup_root,
+        )
+        popup_root.destroy()
+    except Exception:
+        return False
+    if open_folder:
+        _open_update_location()
+    return True
+
+
 def check_for_update():
     """GitHub raw URL에서 최신 버전 확인 — 구버전이면 실행 차단"""
     import urllib.request
@@ -372,7 +413,9 @@ def check_for_update():
                         print(f"  1) NAS: {NAS_PATH}")
                         print(f"  2) GitHub: {GITHUB_URL}")
                         print(f"{'!'*50}\n")
-                        input("업데이트 후 다시 실행해주세요. 엔터 누르면 종료...")
+                        # 팝업으로 안내 (콘솔 창을 보지 않고 지나치는 경우 대비). 팝업 실패 시에만 콘솔 대기
+                        if not _show_update_popup(latest):
+                            input("업데이트 후 다시 실행해주세요. 엔터 누르면 종료...")
                         raise SystemExit("구버전 실행 차단")
                     print(f"✅ 최신 버전입니다 (v{__version__})")
                     return
