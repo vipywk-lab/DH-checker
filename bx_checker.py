@@ -25,7 +25,7 @@ try:
 except ImportError:
     STEALTH_AVAILABLE = False
 
-__version__ = "3.21.1"
+__version__ = "3.22.0"
 VERSION_URL = "https://raw.githubusercontent.com/vipywk-lab/DH-checker/main/bx_checker.py"
 GITHUB_URL  = "https://github.com/vipywk-lab/DH-checker"
 
@@ -54,11 +54,8 @@ NAS_PATH = (
 
 # 실행 시 콘솔에 표시되는 이번 버전 변경사항 (유저용 — 기술 용어 지양, 짧게)
 LATEST_CHANGELOG = (
-    "  - 구버전으로 실행하면 업데이트 안내 팝업이 뜨고, [예]를 누르면 NAS 폴더가 열림\n"
-    "  - 매크로를 다시 돌려도 내용이 그대로이고 최근 3일 안에 확인된 건은 다시 조회하지 않음\n"
-    "    (출발 3일 이내 건은 항상 다시 조회)\n"
-    "  - 에어부산 확장 v1.2.0: 탭을 뒤로 보내도 느려지지 않고, 보안확인으로 끊긴 건을 재조회\n"
-    "    → 확장 업데이트 안내가 뜨면 안내대로 한 번만 업데이트해주세요"
+    "  - 이름 뒤에 기수가 붙은 승무원(예: 홍길동2기)도 예약조회가 되도록 수정\n"
+    "    (기수를 빼고 이름만 입력)"
 )
 
 # 클라우드플레어 감지 키워드 (전역 — 모든 항공사 조회 함수에서 공유)
@@ -77,7 +74,12 @@ def _is_reliable_result(flt_found, route_found):
 
 # ==========================================
 # 체인지로그
-# v3.21.1 (2026-12-12) — 구버전 실행 시 업데이트 안내 팝업 추가 (콘솔 안내는 팝업 실패 시 대체용)
+# v3.22.0 (2026-12-15) — 에어부산·파라타 날짜 확인 강화
+#   - 날짜 없이 조회하는 두 항공사는 결과 화면에서 출발일을 못 읽으면 확인완료 대신 수동확인필요
+# v3.21.1 (2026-11-13) — 기수 붙은 이름 조회 실패 수정
+#   - 11.03 승무원 명단부터 이름이 '홍길동2기'처럼 기수를 포함 → 이름 칸에 '길동2기'가 입력돼 조회 실패
+#   - clean_korean_name: 끝의 기수(숫자+기)와 동명이인 구분자(영문)를 함께 제거. 티웨이 복사용 한글성명에도 적용
+#   - 엑셀 이름·PNR 대조(_apply_results)와 조회 기록 키는 원본 이름 그대로 사용 (행 매칭 유지)
 # v3.21.0 (2026-11-04) — 재조회 줄이기 + 확장 v1.2.0
 #   - 매크로가 [검증대상] 시트를 지우고 다시 만들기 때문에 시트의 이전 결과만으로는
 #     재실행 시 전부 다시 조회했음 → 이 PC에 조회 기록(해시만 저장, 이름·PNR 원문 없음)을 남겨
@@ -359,45 +361,6 @@ def _ver_tuple(v):
         return (0,)
 
 
-def _open_update_location():
-    """NAS 폴더 열기. 경로가 없거나(.env 미설정 등) 열 수 없으면 GitHub 페이지를 염"""
-    try:
-        if NAS_PATH.startswith("\\\\") and os.path.isdir(NAS_PATH):
-            os.startfile(NAS_PATH)
-            return
-    except Exception:
-        pass
-    try:
-        webbrowser.open(GITHUB_URL)
-    except Exception:
-        pass
-
-
-def _show_update_popup(latest):
-    """구버전 실행 차단 안내 팝업. 표시에 성공하면 True, 실패하면 False(콘솔 안내로 대체)"""
-    try:
-        popup_root = tk.Tk()
-        popup_root.withdraw()
-        popup_root.attributes("-topmost", True)   # 콘솔·다른 창 뒤에 숨지 않도록
-        open_folder = messagebox.askyesno(
-            "업데이트 필요",
-            f"구버전이라 실행할 수 없습니다.\n"
-            f"현재 v{__version__} → 최신 v{latest}\n\n"
-            f"최신 파일로 교체한 뒤 다시 실행해주세요.\n"
-            f"  · NAS: {NAS_PATH}\n"
-            f"  · GitHub: {GITHUB_URL}\n\n"
-            f"[예]를 누르면 NAS 폴더를 엽니다.",
-            icon="warning",
-            parent=popup_root,
-        )
-        popup_root.destroy()
-    except Exception:
-        return False
-    if open_folder:
-        _open_update_location()
-    return True
-
-
 def check_for_update():
     """GitHub raw URL에서 최신 버전 확인 — 구버전이면 실행 차단"""
     import urllib.request
@@ -413,9 +376,7 @@ def check_for_update():
                         print(f"  1) NAS: {NAS_PATH}")
                         print(f"  2) GitHub: {GITHUB_URL}")
                         print(f"{'!'*50}\n")
-                        # 팝업으로 안내 (콘솔 창을 보지 않고 지나치는 경우 대비). 팝업 실패 시에만 콘솔 대기
-                        if not _show_update_popup(latest):
-                            input("업데이트 후 다시 실행해주세요. 엔터 누르면 종료...")
+                        input("업데이트 후 다시 실행해주세요. 엔터 누르면 종료...")
                         raise SystemExit("구버전 실행 차단")
                     print(f"✅ 최신 버전입니다 (v{__version__})")
                     return
@@ -604,12 +565,17 @@ def _dot_departure_date(text):
     return f"{y}-{m}-{d}"
 
 
-def _verdict(flt_found, date_found, route_found, dep_date):
-    """편명·날짜·구간 파싱 결과 → (결과, 상세). 전 항공사 공통 판정"""
+def _verdict(flt_found, date_found, route_found, dep_date, need_date=False):
+    """
+    편명·날짜·구간 파싱 결과 → (결과, 상세). 전 항공사 공통 판정
+    need_date: 날짜 없이 조회하는 항공사(에어부산·파라타). 결과 화면에서 날짜를 못 읽으면 확인완료로 보지 않음
+    """
     detail = f"{flt_found} | {date_found} | {route_found}"
+    date_checked = False
     if dep_date and date_found != "날짜미확인":
         try:
             site_date = datetime.strptime(date_found, "%Y-%m-%d")
+            date_checked = True
             if dep_date.date() != site_date.date():
                 return "⚠️ 불일치", (
                     f"{detail} | 날짜불일치(PDC:{dep_date.strftime('%m/%d')}"
@@ -619,6 +585,8 @@ def _verdict(flt_found, date_found, route_found, dep_date):
             pass
     if not _is_reliable_result(flt_found, route_found):
         return "❌ PNR오류", f"예약 확인 불가 (편명/구간 모두 미확인) | {detail}"
+    if need_date and dep_date and not date_checked:
+        return "⚠️ 수동확인필요", f"출발일을 읽지 못함 — 날짜 직접 확인 | {detail}"
     return "✅ 확인완료", detail
 
 
@@ -792,10 +760,26 @@ def get_check_mode():
         return "5d", today, end, 1.0, 2.0
 
 
+def clean_korean_name(name):
+    """
+    예약 조회에 넣을 실제 이름만 남김.
+    동명이인 구분자(이경수A → 이경수)와 기수 표기(홍길동2기 → 홍길동)를 끝에서 제거.
+    11.03 승무원 명단부터 '이름+숫자+기' 형태가 들어옴. 둘이 함께 붙은 경우(홍길동A2기)도 처리.
+    숫자 없이 '기'로 끝나는 실제 이름(김민기)은 건드리지 않음
+    """
+    name = str(name or "").strip()
+    suffix = re.compile(r'(\s*\(?\d+\s*기\)?|\s*[A-Za-z]+)$')
+    prev = None
+    while prev != name:
+        prev = name
+        name = suffix.sub('', name).strip()
+    return name
+
+
 def split_korean_name(name):
     name = name.strip()
-    # 동명이인 구분자 제거: 이경수A → 이경수, 박지연B → 박지연
-    stripped = re.sub(r'[A-Za-z]+$', '', name).strip()
+    # 동명이인 구분자·기수 제거: 이경수A → 이경수, 홍길동2기 → 홍길동
+    stripped = clean_korean_name(name)
     # 접미사 제거 후 비었으면(알파벳만 있거나 빈 값) 원본 사용, 그래도 비면 빈 문자열 반환
     base = stripped if stripped else name
     if not base:
@@ -1285,7 +1269,7 @@ def _parse_bx_text(html_content, target, pnr):
     flt_found   = flt_match.group().replace(" ", "") if flt_match else "편명미확인"
     date_found  = date_match.group() if date_match else "날짜미확인"
 
-    return _verdict(flt_found, date_found, route_found, parse_dep_date(target["dep_time"]))
+    return _verdict(flt_found, date_found, route_found, parse_dep_date(target["dep_time"]), need_date=True)
 
 
 def _timeout_step(exc):
@@ -1655,7 +1639,8 @@ async def check_we(page, target, we_email):
             date_found = "날짜미확인"
 
         # 구간 파싱 (한글이 코드에 바로 붙어도 매칭: 푸꾸옥PQC서울 등)
-        return _verdict(flt_found, date_found, _route_from_codes(html_content, WE_AIRPORT_CODES), dep_date)
+        return _verdict(flt_found, date_found, _route_from_codes(html_content, WE_AIRPORT_CODES), dep_date,
+                        need_date=True)
 
     finally:
         try:
@@ -1764,7 +1749,8 @@ async def check_tw(page, target):
     dep      = target.get("dep", "")
     arr      = target.get("arr", "")
 
-    fields = [("PNR", pnr), ("한글성명", kor_name)]
+    # 복사용 한글성명도 구분자·기수를 뺀 실제 이름 (빠지면 원본 그대로)
+    fields = [("PNR", pnr), ("한글성명", clean_korean_name(kor_name) or kor_name)]
     eng = _split_eng(target.get("eng_name", ""))
     if eng:
         fields.append(("영문성", eng[0]))
@@ -2316,7 +2302,8 @@ async def run_check(page, target, we_email=""):
         tmp = dict(target, last=eng[0], first=eng[1])
         await asyncio.sleep(1)
         r2, d2 = await _auto_check(page, tmp, we_email)
-        if "확인완료" in r2 or "불일치" in r2:
+        # 영문으로 예약은 찾았는데 날짜만 못 읽은 경우도 채택 (PNR오류로 남기면 잘못된 안내가 됨)
+        if "확인완료" in r2 or "불일치" in r2 or "출발일을 읽지 못함" in d2:
             result = r2
             detail = "[영문재시도] " + d2
 
