@@ -25,7 +25,7 @@ try:
 except ImportError:
     STEALTH_AVAILABLE = False
 
-__version__ = "3.22.0"
+__version__ = "3.22.1"
 VERSION_URL = "https://raw.githubusercontent.com/vipywk-lab/DH-checker/main/bx_checker.py"
 GITHUB_URL  = "https://github.com/vipywk-lab/DH-checker"
 
@@ -74,6 +74,8 @@ def _is_reliable_result(flt_found, route_found):
 
 # ==========================================
 # 체인지로그
+# v3.22.1 (2026-12-17) — 에어부산 확장 조회 타임아웃도 에러로그에 기록
+#   - 보안확인 끊김, 120초 응답 없음(확장 수신 여부·탭 재열기 여부 포함)
 # v3.22.0 (2026-12-15) — 에어부산·파라타 날짜 확인 강화
 #   - 날짜 없이 조회하는 두 항공사는 결과 화면에서 출발일을 못 읽으면 확인완료 대신 수동확인필요
 # v3.21.1 (2026-11-13) — 기수 붙은 이름 조회 실패 수정
@@ -1992,6 +1994,7 @@ async def check_bx_ext(page, target):
                 if text == "__FIELD_NOT_FOUND__":
                     return "💥 오류", "확장: 입력칸을 찾지 못함 (에어부산 화면 변경 가능성)"
                 if text == "__CF_INTERRUPTED__":
+                    logging.warning(f"에어부산(확장) 타임아웃 | {target['row']}행 | 보안확인으로 조회 끊김")
                     return "⏱️ 타임아웃", "보안확인으로 조회가 끊김 → 재조회 필요"
                 if "해당 예약번호가 확인되지 않습니다" in text:
                     return "❌ PNR오류", "해당 예약번호 확인 불가"
@@ -2002,6 +2005,11 @@ async def check_bx_ext(page, target):
                 _open_bx_in_chrome()
                 reopened = True
             await asyncio.sleep(0.5)
+        # 확장이 요청을 가져갔는지(handed)·탭을 다시 열었는지 같이 남겨 원인 구분
+        logging.warning(
+            f"에어부산(확장) 타임아웃 | {target['row']}행 | 120초 응답 없음 "
+            f"(확장 수신={'예' if handed else '아니오'}, 탭 재열기={'예' if reopened else '아니오'})"
+        )
         return "⏱️ 타임아웃", "확장 응답 없음 — 에어부산 탭이 열려있는지 확인"
     finally:
         with EXT.lock:
