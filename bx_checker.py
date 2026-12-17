@@ -25,7 +25,7 @@ try:
 except ImportError:
     STEALTH_AVAILABLE = False
 
-__version__ = "3.22.1"
+__version__ = "3.22.2"
 VERSION_URL = "https://raw.githubusercontent.com/vipywk-lab/DH-checker/main/bx_checker.py"
 GITHUB_URL  = "https://github.com/vipywk-lab/DH-checker"
 
@@ -74,6 +74,7 @@ def _is_reliable_result(flt_found, route_found):
 
 # ==========================================
 # 체인지로그
+# v3.22.2 (2026-12-17) — 에어부산 확장 조회 '입력칸 못 찾음' 오류도 에러로그에 기록
 # v3.22.1 (2026-12-17) — 에어부산 확장 조회 타임아웃도 에러로그에 기록
 #   - 보안확인 끊김, 120초 응답 없음(확장 수신 여부·탭 재열기 여부 포함)
 # v3.22.0 (2026-12-15) — 에어부산·파라타 날짜 확인 강화
@@ -1992,6 +1993,7 @@ async def check_bx_ext(page, target):
                 handed = EXT.handed_at is not None
             if text is not None:
                 if text == "__FIELD_NOT_FOUND__":
+                    logging.error(f"에어부산(확장) 입력칸 못 찾음 | {target['row']}행 | 에어부산 화면 변경 가능성")
                     return "💥 오류", "확장: 입력칸을 찾지 못함 (에어부산 화면 변경 가능성)"
                 if text == "__CF_INTERRUPTED__":
                     logging.warning(f"에어부산(확장) 타임아웃 | {target['row']}행 | 보안확인으로 조회 끊김")
