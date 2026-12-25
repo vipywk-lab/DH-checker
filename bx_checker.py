@@ -827,7 +827,7 @@ def get_check_mode():
 def clean_korean_name(name):
     """
     예약 조회에 넣을 실제 이름만 남김.
-    동명이인 구분자(이경수A → 이경수)와 기수 표기(홍길동2기 → 홍길동)를 끝에서 제거.
+    동명이인 구분자(홍길동A → 홍길동)와 기수 표기(홍길동2기 → 홍길동)를 끝에서 제거.
     11.03 승무원 명단부터 '이름+숫자+기' 형태가 들어옴. 둘이 함께 붙은 경우(홍길동A2기)도 처리.
     숫자 없이 '기'로 끝나는 실제 이름(김민기)은 건드리지 않음
     """
@@ -842,7 +842,7 @@ def clean_korean_name(name):
 
 def split_korean_name(name):
     name = name.strip()
-    # 동명이인 구분자·기수 제거: 이경수A → 이경수, 홍길동2기 → 홍길동
+    # 동명이인 구분자·기수 제거: 홍길동A → 홍길동, 홍길동2기 → 홍길동
     stripped = clean_korean_name(name)
     # 접미사 제거 후 비었으면(알파벳만 있거나 빈 값) 원본 사용, 그래도 비면 빈 문자열 반환
     base = stripped if stripped else name
