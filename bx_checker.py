@@ -25,7 +25,7 @@ try:
 except ImportError:
     STEALTH_AVAILABLE = False
 
-__version__ = "3.22.2"
+__version__ = "3.23.0"
 VERSION_URL = "https://raw.githubusercontent.com/vipywk-lab/DH-checker/main/bx_checker.py"
 GITHUB_URL  = "https://github.com/vipywk-lab/DH-checker"
 
@@ -54,8 +54,10 @@ NAS_PATH = (
 
 # 실행 시 콘솔에 표시되는 이번 버전 변경사항 (유저용 — 기술 용어 지양, 짧게)
 LATEST_CHANGELOG = (
-    "  - 이름 뒤에 기수가 붙은 승무원(예: 홍길동2기)도 예약조회가 되도록 수정\n"
-    "    (기수를 빼고 이름만 입력)"
+    "  - 예약 구간이 엑셀과 다르면 '불일치'로 표시\n"
+    "  - 날짜·편명을 못 읽으면 '확인완료' 대신 '수동확인필요'로 표시\n"
+    "  - 업데이트 후 첫 실행은 이전 기록을 쓰지 않고 전부 다시 조회합니다\n"
+    "  - 에어부산 확장도 v1.3.0으로 업데이트해주세요"
 )
 
 # 클라우드플레어 감지 키워드 (전역 — 모든 항공사 조회 함수에서 공유)
@@ -74,6 +76,18 @@ def _is_reliable_result(flt_found, route_found):
 
 # ==========================================
 # 체인지로그
+# v3.23.0 (2026-12-26) — 잘못된 확인완료 방지 강화 + 확장 v1.3.0
+#   - 화면에서 읽은 구간을 시트의 출발지·도착지와 비교해 다르면 불일치. 구간을 못 읽었거나
+#     표(CITY_CODES)에 없는 도시면 결과는 그대로 두고 내용에 [구간대조실패] 표시
+#     (표를 보강한 뒤 수동확인필요로 올릴 예정)
+#   - 날짜(시트·화면 어느 쪽이든)나 편명을 못 읽으면 모든 항공사에서 확인완료 대신 수동확인필요
+#   - 대한항공: 달력에 출발 월이 없을 때 다른 달의 같은 날짜를 누르던 동작 제거 → 수동확인필요
+#   - 이어서 조회: 시트의 확인완료는 RESUME_HOURS시간 안에 확인한 기록이 있을 때만 건너뜀
+#   - 조회 기록 키에 판정 버전 추가 → 이전 기준으로 확인완료된 기록은 재사용하지 않음
+#   - 출발지·도착지의 공백·소문자 때문에 국내선을 국제선으로 판단하던 문제 수정
+#   - 확장 연동 창구: Host가 127.0.0.1이 아닌 요청 거부
+#   - 확장 v1.3.0: 에어부산 탭이 여러 개여도 조회 상태가 섞이지 않도록 탭별로 저장,
+#     보안확인 후 상태 유지 60→120초, 전용 헤더 전송(모든 PC 업데이트 후 필수로 바꿀 예정)
 # v3.22.2 (2026-12-17) — 에어부산 확장 조회 '입력칸 못 찾음' 오류도 에러로그에 기록
 # v3.22.1 (2026-12-17) — 에어부산 확장 조회 타임아웃도 에러로그에 기록
 #   - 보안확인 끊김, 120초 응답 없음(확장 수신 여부·탭 재열기 여부 포함)
@@ -523,6 +537,22 @@ _silent_save_warned = False
 HISTORY_PATH = os.path.expanduser(r"~\AppData\Local\DH_checker_history.json")
 RECHECK_DAYS = 3            # 확인 후 이 기간이 지나면 다시 조회
 RECHECK_NEAR_DEP_DAYS = 3   # 출발까지 이 기간 이내면 기록이 있어도 항상 다시 조회
+RESUME_HOURS = 12           # 중단 후 이어서 조회: 이 시간 안에 확인한 건은 출발이 임박해도 건너뜀
+HISTORY_RULE = "v2"         # 판정 기준이 바뀌면 올림 → 이전 기준으로 확인완료된 기록을 쓰지 않음
+
+# 화면의 한글 도시명 → 공항코드. "서울"처럼 공항을 특정할 수 없는 이름은 가능한 코드를 모두 허용
+CITY_CODES = {
+    "서울": {"GMP", "ICN"}, "김포": {"GMP"}, "인천": {"ICN"}, "부산": {"PUS"}, "제주": {"CJU"},
+    "대구": {"TAE"}, "청주": {"CJJ"}, "광주": {"KWJ"}, "여수": {"RSU"}, "포항": {"KPO"},
+    "무안": {"MWX"}, "사천": {"HIN"}, "진주": {"HIN"}, "울산": {"USN"},
+    "도쿄": {"NRT", "HND"}, "나리타": {"NRT"}, "하네다": {"HND"}, "오사카": {"KIX"},
+    "후쿠오카": {"FUK"}, "삿포로": {"CTS"}, "나고야": {"NGO"}, "오키나와": {"OKA"},
+    "다낭": {"DAD"}, "나트랑": {"CXR"}, "냐짱": {"CXR"}, "푸꾸옥": {"PQC"}, "하노이": {"HAN"},
+    "호치민": {"SGN"}, "보홀": {"TAG"}, "세부": {"CEB"}, "칼리보": {"KLO"}, "마닐라": {"MNL"},
+    "비엔티안": {"VTE"}, "치앙마이": {"CNX"}, "방콕": {"BKK", "DMK"}, "타이베이": {"TPE", "TSA"},
+    "가오슝": {"KHH"}, "홍콩": {"HKG"}, "마카오": {"MFM"}, "칭다오": {"TAO"}, "옌지": {"YNJ"},
+    "장자제": {"DYG"}, "시안": {"XIY"}, "상하이": {"PVG", "SHA"},
+}
 
 
 def _split_eng(eng_name):
@@ -550,8 +580,15 @@ def _html_url(html):
     return "data:text/html;charset=utf-8," + quote(html)
 
 
-def _route_from_codes(text, codes):
-    """화면 글자에서 처음 나온 공항코드 2개 → 'PUS→GMP'. 한글이 바로 붙어도 인식 (푸꾸옥PQC서울)"""
+def _route_from_codes(text, codes, target=None):
+    """
+    화면 글자에서 처음 나온 공항코드 2개 → 'PUS→GMP'. 한글이 바로 붙어도 인식 (푸꾸옥PQC서울)
+    target을 주면 시트의 출발지·도착지 코드도 목록에 추가 (목록에 없는 공항을 건너뛰어 엉뚱한 구간으로 읽는 것 방지)
+    """
+    if target:
+        for code in (target["dep"], target["arr"]):
+            if re.fullmatch(r"[A-Z]{3}", code):
+                codes += f"|{code}"
     found = re.findall(rf'(?<![A-Z0-9])({codes})(?![A-Z0-9])', text)
     return f"{found[0]}→{found[1]}" if len(found) >= 2 else "구간미확인"
 
@@ -568,10 +605,25 @@ def _dot_departure_date(text):
     return f"{y}-{m}-{d}"
 
 
-def _verdict(flt_found, date_found, route_found, dep_date, need_date=False):
+def _side_codes(text):
+    """구간 한쪽의 글자 → 가능한 공항코드. '서울(김포' → {GMP}. 모르는 도시거나 서로 안 맞으면 빈 집합"""
+    found = [codes for city, codes in CITY_CODES.items() if city in text]
+    found += [{code} for code in re.findall(r"(?<![A-Z])[A-Z]{3}(?![A-Z])", text)]
+    return set.intersection(*found) if found else set()
+
+
+def _route_matches(route_found, dep, arr):
+    """시트 구간과 비교 → True(일치) / False(다름) / None(못 읽음·표에 없는 도시라 비교 불가)"""
+    sides = [_side_codes(s) for s in route_found.split("→")]
+    if len(sides) != 2 or not all(sides) or sides[0] == sides[1] or not dep or not arr:
+        return None
+    return dep in sides[0] and arr in sides[1]
+
+
+def _verdict(flt_found, date_found, route_found, dep_date, dep, arr):
     """
-    편명·날짜·구간 파싱 결과 → (결과, 상세). 전 항공사 공통 판정
-    need_date: 날짜 없이 조회하는 항공사(에어부산·파라타). 결과 화면에서 날짜를 못 읽으면 확인완료로 보지 않음
+    편명·날짜·구간 파싱 결과 → (결과, 상세). 전 항공사 공통 판정.
+    예약은 찾았지만 비교할 값을 못 읽은 경우의 상세에는 '직접 확인'을 넣음 (run_check의 영문 재시도가 이 문구로 구분)
     """
     detail = f"{flt_found} | {date_found} | {route_found}"
     date_checked = False
@@ -588,8 +640,17 @@ def _verdict(flt_found, date_found, route_found, dep_date, need_date=False):
             pass
     if not _is_reliable_result(flt_found, route_found):
         return "❌ PNR오류", f"예약 확인 불가 (편명/구간 모두 미확인) | {detail}"
-    if need_date and dep_date and not date_checked:
+    route_ok = _route_matches(route_found, dep, arr)
+    if route_ok is False:
+        return "⚠️ 불일치", f"{detail} | 구간불일치(PDC:{dep}→{arr} vs 사이트:{route_found})"
+    if not dep_date:
+        return "⚠️ 수동확인필요", f"시트 출발시간을 해석하지 못함 — 날짜 직접 확인 | {detail}"
+    if not date_checked:
         return "⚠️ 수동확인필요", f"출발일을 읽지 못함 — 날짜 직접 확인 | {detail}"
+    if flt_found == "편명미확인":
+        return "⚠️ 수동확인필요", f"편명을 읽지 못함 — 편명 직접 확인 | {detail}"
+    if route_ok is None:
+        detail += " | [구간대조실패]"
     return "✅ 확인완료", detail
 
 
@@ -682,7 +743,7 @@ def ask_resume(done_count, total_count):
             f"(전체 {total_count}건 중)\n\n"
             "건너뛰고 나머지만 조회하면 시간을 크게 줄일 수 있습니다.\n"
             "※ 오류·불일치·미조회 건은 건너뛰지 않고 다시 조회합니다.\n"
-            f"※ 출발 {RECHECK_NEAR_DEP_DAYS}일 이내 건은 지난 기록으로 건너뛰지 않습니다.\n\n"
+            f"※ 출발 {RECHECK_NEAR_DEP_DAYS}일 이내 건은 {RESUME_HOURS}시간 안에 확인한 것만 건너뜁니다.\n\n"
             "어떻게 할까요?"
         ),
         justify="left", padx=20, pady=15
@@ -860,8 +921,8 @@ def load_targets(path, sheet, start_date, end_date):
             "first"   : first,
             "eng_name": str(eng_name).strip().replace("-", " ") if eng_name else "",
             "pnr"     : pnr,
-            "dep"     : str(dep or ""),
-            "arr"     : str(arr or ""),
+            "dep"     : _cell_text(dep).upper(),
+            "arr"     : _cell_text(arr).upper(),
             "dep_time": str(dep_time or ""),
             "result"  : None,
             "detail"  : None,
@@ -956,7 +1017,7 @@ def _write_summary_sheet(wb, targets):
 
 def _history_key(target):
     """행 내용이 하나라도 바뀌면 달라지는 키. 파일에 이름·PNR이 남지 않도록 해시만 저장"""
-    raw = "|".join(target[k] for k in ("airline", "pnr", "kor_name", "dep", "arr", "dep_time"))
+    raw = "|".join([HISTORY_RULE] + [target[k] for k in ("airline", "pnr", "kor_name", "dep", "arr", "dep_time")])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -985,6 +1046,12 @@ def _reusable_entry(history, target, now):
     if (dep_date.date() - now.date()).days <= RECHECK_NEAR_DEP_DAYS:
         return None
     return entry
+
+
+def _confirmed_recently(history, target, now):
+    """시트에 남은 확인완료를 그대로 써도 되는지 — RESUME_HOURS 안에 이 PC에서 확인한 기록이 있을 때만"""
+    entry = history.get(_history_key(target))
+    return bool(entry) and now - datetime.fromisoformat(entry["checked"]) < timedelta(hours=RESUME_HOURS)
 
 
 def _record_history(history, target, now):
@@ -1267,12 +1334,13 @@ def _parse_bx_text(html_content, target, pnr):
         route_found = route_match.group()
     else:
         # fallback: 공항코드로 매칭 (한글 도시명 미표시 대비)
-        route_found = _route_from_codes(html_content, BX_AIRPORT_CODES)
+        route_found = _route_from_codes(html_content, BX_AIRPORT_CODES, target)
 
     flt_found   = flt_match.group().replace(" ", "") if flt_match else "편명미확인"
     date_found  = date_match.group() if date_match else "날짜미확인"
 
-    return _verdict(flt_found, date_found, route_found, parse_dep_date(target["dep_time"]), need_date=True)
+    return _verdict(flt_found, date_found, route_found, parse_dep_date(target["dep_time"]),
+                    target["dep"], target["arr"])
 
 
 def _timeout_step(exc):
@@ -1446,7 +1514,7 @@ async def check_ke(ke_page, target):
     dep_month = dep_date.month
     dep_year  = dep_date.year
 
-    await ke_page.evaluate(f"""
+    date_clicked = await ke_page.evaluate(f"""
         (function() {{
             var tds = document.querySelectorAll('td.datepicker__td.-available[role="button"]');
             for (var td of tds) {{
@@ -1456,18 +1524,15 @@ async def check_ke(ke_page, target):
                 var container = td.closest('[id*="month{dep_year}{dep_month:02d}"]');
                 if (container) {{
                     td.click();
-                    return;
+                    return true;
                 }}
             }}
-            for (var td of tds) {{
-                var span = td.querySelector('span[aria-hidden="true"]');
-                if (span && span.textContent.trim() === '{dep_day}') {{
-                    td.click();
-                    return;
-                }}
-            }}
+            return false;
         }})();
     """)
+    # 다른 달의 같은 날짜로 조회하면 멀쩡한 예약도 PNR오류로 나오므로 여기서 멈춤
+    if not date_clicked:
+        return "⚠️ 수동확인필요", f"달력에서 출발일({dep_date.strftime('%Y.%m.%d')}) 선택 실패"
     await ke_page.wait_for_timeout(500)
 
     await ke_page.locator("input[autocomplete='family-name']").first.fill(last)
@@ -1504,7 +1569,8 @@ async def check_ke(ke_page, target):
     else:
         date_found = "날짜미확인"
 
-    return _verdict(flt_found, date_found, _route_from_codes(html_content, KE_AIRPORT_CODES), dep_date)
+    return _verdict(flt_found, date_found, _route_from_codes(html_content, KE_AIRPORT_CODES, target), dep_date,
+                    target["dep"], target["arr"])
 
 
 @airline_check("진에어", needs_date=True)
@@ -1565,7 +1631,7 @@ async def check_lj(lj_page, target):
 
     return _verdict(
         flt_found, _dot_departure_date(html_content),
-        _route_from_codes(html_content, AIRPORT_CODES), dep_date,
+        _route_from_codes(html_content, AIRPORT_CODES, target), dep_date, target["dep"], target["arr"],
     )
 
 
@@ -1577,7 +1643,7 @@ async def check_we(page, target, we_email):
         return "⚠️ 수동확인필요", "파라타항공-이메일 미입력"
 
     dep_date = parse_dep_date(target["dep_time"])
-    # dep_date 파싱 실패해도 조회는 진행 (날짜 불일치 검사만 스킵)
+    # dep_date 파싱 실패해도 조회는 진행 (예약이 있으면 수동확인필요로 표시)
 
     # alert 팝업 대비 (틀린 PNR 등) - 메시지 캡처 후 자동 닫기
     dialog_msgs = []
@@ -1642,8 +1708,8 @@ async def check_we(page, target, we_email):
             date_found = "날짜미확인"
 
         # 구간 파싱 (한글이 코드에 바로 붙어도 매칭: 푸꾸옥PQC서울 등)
-        return _verdict(flt_found, date_found, _route_from_codes(html_content, WE_AIRPORT_CODES), dep_date,
-                        need_date=True)
+        return _verdict(flt_found, date_found, _route_from_codes(html_content, WE_AIRPORT_CODES, target), dep_date,
+                        target["dep"], target["arr"])
 
     finally:
         try:
@@ -1774,7 +1840,7 @@ async def check_tw(page, target):
 # ==========================================
 EXT_PORT = 38517
 # (v3.19.0) 이 버전보다 낮은 확장이 연결되면 업데이트 안내 (실행은 계속)
-EXT_MIN_VERSION = "1.2.0"
+EXT_MIN_VERSION = "1.3.0"
 
 
 class _ExtBridge:
@@ -1811,8 +1877,13 @@ class _ExtBridge:
                 """
                 (v3.19.0) 웹사이트에서 보낸 요청이면 거부. 승무원 PNR·이름이 오가는 창구라서.
                 - 확장(백그라운드)이 보내는 요청엔 Origin 표시가 없음 (실측 확인)
-                - 일반 웹페이지가 보내는 요청엔 항상 Origin(https://…)이 붙음
+                - 일반 웹페이지의 fetch·POST엔 Origin(https://…)이 붙음. 단 이미지 태그 같은 단순 GET엔 안 붙음
+                - (v3.23.0) Host도 확인: 다른 도메인을 127.0.0.1로 돌려 접근하는 방식(DNS rebinding) 차단
+                TODO: 모든 PC의 확장이 v1.3.0 이상이 되면 X-DH-Ext 헤더도 필수로 확인
                 """
+                if self.headers.get("Host") != f"127.0.0.1:{EXT_PORT}":
+                    self._send({"error": "forbidden"}, status=403)
+                    return True
                 origin = self.headers.get("Origin")
                 if origin and not origin.startswith("chrome-extension://"):
                     self._send({"error": "forbidden"}, status=403)
@@ -2260,9 +2331,9 @@ async def check_jj(jj_page, target):
         route_found = f"{city_titles[0]}→{city_titles[1]}"
     else:
         # 혹시 코드로 표시되는 경우 대비한 폴백
-        route_found = _route_from_codes(html_content, AIRPORT_CODES)
+        route_found = _route_from_codes(html_content, AIRPORT_CODES, target)
 
-    return _verdict(flt_found, _dot_departure_date(html_content), route_found, dep_date)
+    return _verdict(flt_found, _dot_departure_date(html_content), route_found, dep_date, target["dep"], target["arr"])
 
 
 async def _bx_check(page, target):
@@ -2312,8 +2383,8 @@ async def run_check(page, target, we_email=""):
         tmp = dict(target, last=eng[0], first=eng[1])
         await asyncio.sleep(1)
         r2, d2 = await _auto_check(page, tmp, we_email)
-        # 영문으로 예약은 찾았는데 날짜만 못 읽은 경우도 채택 (PNR오류로 남기면 잘못된 안내가 됨)
-        if "확인완료" in r2 or "불일치" in r2 or "출발일을 읽지 못함" in d2:
+        # 영문으로 예약은 찾았는데 날짜·편명만 못 읽은 경우도 채택 (PNR오류로 남기면 잘못된 안내가 됨)
+        if "확인완료" in r2 or "불일치" in r2 or "직접 확인" in d2:
             result = r2
             detail = "[영문재시도] " + d2
 
@@ -2388,8 +2459,9 @@ async def main():
     for t in targets:
         if t.get("skipped"):
             continue
-        entry = None if "확인완료" in t["prev_result"] else _reusable_entry(history, t, now)
-        if "확인완료" in t["prev_result"]:
+        resumed = "확인완료" in t["prev_result"] and _confirmed_recently(history, t, now)
+        entry = None if resumed else _reusable_entry(history, t, now)
+        if resumed:
             t["reuse"] = (t["prev_result"], t["prev_detail"])
         elif entry:
             checked = datetime.fromisoformat(entry["checked"]).strftime("%m/%d")
